@@ -89,20 +89,6 @@ export function quickRewrite(source,tone='Natural') {
   if(tone==='Casual') value=substitute(value,casualRules);
   if(tone==='Professional') value=substitute(substitute(value.replace(/(?<=\w)’(?=\w)/g,"'"),expandedRules),formalRules);
   else value=substitute(value,shortRules);
-  value=value.replace(/(^|[.!?]\s+|\n)(also|so),\s+(\S)/gi,(_,pre,link,c)=>pre+link.charAt(0).toUpperCase()+link.slice(1)+' '+c);
+  value=value.replace(/(^|[.!?]\s+|\n)(so),\s+(\S)/gi,(_,pre,link,c)=>pre+link.charAt(0).toUpperCase()+link.slice(1)+' '+c);
   return value.replace(/\uE100(\d+)\uE101/g,(_,i)=>saved[Number(i)]??'').trim();
-}
-export function chunksForModel(paragraph){
- const sentences=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('en',{granularity:'sentence'}).segment(paragraph)].map(s=>s.segment.trim()):[paragraph];
- const pieces=[];
- for(const sentence of sentences){
-   if(sentence.length<=450){pieces.push(sentence);continue;}
-   let chunk='';
-   for(const word of sentence.split(/\s+/)){
-     if(chunk && (chunk+' '+word).length>440){pieces.push(chunk);chunk='';}
-     chunk+=(chunk?' ':'')+word;
-   }
-   if(chunk)pieces.push(chunk);
- }
- return pieces.filter(Boolean);
 }

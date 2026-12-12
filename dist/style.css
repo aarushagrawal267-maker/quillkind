@@ -14,3 +14,11 @@ dialog{border:1px solid var(--line);border-radius:16px;padding:24px;width:min(92
 @media(max-width:420px){.language{display:none}.tones{width:100%}.tones button{flex:1;justify-content:center}.hero-copy{max-width:80%}.art{right:-6%}.topinner,main,footer{width:calc(100% - 24px)}.navitem{padding:7px}.guide{padding:7px}.navitem .icon{display:none}.pane{height:201px}.output-pane{height:192px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .detector-links{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.detector-links a{border:1px solid #d9cee9;border-radius:8px;padding:9px 12px;color:var(--purple-dark);background:#faf7ff;font-size:.9rem;font-weight:700}.detector-links a:hover{background:#eee6fa}
+.runGroup{display:flex;align-items:center;gap:10px}
+#busy{text-align:center;color:var(--purple-dark);padding:8px;overflow:auto}
+.loading-ring{width:25px;height:25px;border:3px solid #dacdec;border-top-color:var(--purple);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#dialogContent .smallbtn{margin-top:10px;padding:10px 14px;font-size:.875rem}
+@media(max-width:620px){.actionbar:has(#alternate:not([hidden])){flex-wrap:wrap}.actionbar:has(#alternate:not([hidden])) .runGroup{width:100%;justify-content:space-between}.runGroup .primary{white-space:nowrap}.runGroup{gap:5px}}
+@media(max-width:360px){.actionbar{flex-wrap:wrap}.runGroup{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.loading-ring{animation:none}}
