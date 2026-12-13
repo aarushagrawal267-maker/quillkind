@@ -1,6 +1,9 @@
 import {wordCount} from './engine.mjs';
 import {editDraft, passages, safeCandidate} from './revision.mjs';
 import {populateIcons} from './icons.mjs';
+import {rewriteParagraphs} from './paragraph.mjs';
+import {generate} from './local-model.mjs';
+const modes={paragraph:'Paragraph rewrite',deep:'Deep rewrite',quick:'Quick rewrite'};
 populateIcons();
 const $=id=>document.getElementById(id);
 const source=$('source'),result=$('result'),run=$('run'),engine=$('engine'),modal=$('modal');
@@ -14,8 +17,11 @@ const key='quillkind-history-v1';
 let entries=[];
 try{const parsed=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(parsed))entries=parsed.filter(v=>v&&typeof v.id==='string'&&typeof v.source==='string'&&typeof v.result==='string'&&Number.isFinite(v.date)).slice(0,15);}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(entries));return true;}catch{return false;}}
-function progress(text){
+function progress(text, draft=''){
  $('progressText').textContent=text;
+ const box=$('draftPreview');
+ box.hidden=!draft;box.textContent=draft;
+ if(draft)box.scrollTop=box.scrollHeight;
 }
 function message(text='',error=false){$('notice').textContent=text;$('notice').hidden=!text;$('notice').classList.toggle('error',error);}
 function setTone(next){tone=next;for(const b of document.querySelectorAll('[data-tone]'))b.setAttribute('aria-pressed',String(b.dataset.tone===tone));}
@@ -48,7 +54,7 @@ source.addEventListener('input',invalidate);
 for(const button of document.querySelectorAll('[data-tone]'))button.onclick=()=>{if(tone!==button.dataset.tone){setTone(button.dataset.tone);invalidate();}};
 function recordSuccess(input,output,mode){
  const record={id:crypto.randomUUID(),date:Date.now(),tone,mode,source:input,result:output};
- entries=[record,...entries.filter(e=>e.source!==input||e.tone!==tone||e.mode!==mode)].slice(0,15);
+ entries=[record,...entries.filter(e=>e.source!==input||e.tone!==tone||e.mode!==mode||e.result!==output)].slice(0,15);
  activeId=record.id;if(!save())message('This browser could not save your history. You can still copy the rewrite.');
 }
 result.addEventListener('input',()=>{counts();if(activeId&&!comparing){const found=entries.find(r=>r.id===activeId);if(found){found.result=result.value;save();}}});
@@ -62,8 +68,8 @@ function openDialog(title,body){$('dialogTitle').textContent=title;$('dialogCont
 function infoDialog(title,html){const body=document.createElement('div');body.innerHTML=html;openDialog(title,body);}
 $('closeDialog').onclick=()=>modal.close();
 modal.addEventListener('click',e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close();}});
-$('guide').onclick=()=>infoDialog('Quick guide','<ol><li>Paste an English draft or choose a sample.</li><li>Pick a tone and a rewrite mode. Quick rewrite uses editing rules to simplify sentences and make abstract language more concrete. Deep rewrite uses on-device language models to suggest alternatives.</li><li>Select <b>Humanize text</b>, compare the drafts, and edit or copy your result.</li></ol><p>Your latest 15 rewrites are available in History in this browser.</p>');
-$('about').onclick=()=>infoDialog('About rewrites','<h3>What changes?</h3><p>Quick rewrite applies plain-English editing rules. In Natural and Casual, it may turn lists of concerns into questions. Deep rewrite uses local language models to rephrase and compare alternatives. Review names, numbers, and meaning before using a rewrite.</p><h3>Will it pass an AI detector?</h3><p>Quillkind does not run GPTZero or QuillBot or promise a detector score. Review the accuracy of the final wording yourself.</p><h3>Where is my writing?</h3><p>Drafts are processed on this device. Deep rewrite may download model files. Recent drafts are saved in this browser, and you can remove them in History.</p>');
+$('guide').onclick=()=>infoDialog('Quick guide','<ol><li>Paste an English draft or choose a sample.</li><li>Pick a tone. Casual may address the reader directly. <b>Paragraph rewrite</b> edits related sentences together. The first run downloads about 731 MB. Keep the tab open while it works. For an instant edit, pick <b>Quick rewrite</b>. <b>Deep rewrite</b> rewrites individual sentences.</li><li>Select <b>Humanize text</b>, compare the drafts, and edit or copy your result.</li></ol><p>Your latest 15 rewrites are available in History in this browser.</p>');
+$('about').onclick=()=>infoDialog('About rewrites','<h3>What changes?</h3><p>Paragraph rewrite uses LiquidAI LFM2.5 on your device. It retries passages if checks flag problems such as changed numbers or missing names. If both attempts fail, it checks individual sentences, tries light edits, or keeps the original wording. Quick rewrite applies plain-English editing rules. In Natural and Casual, it may turn lists of concerns into questions. Deep rewrite uses local language models to rephrase and compare alternatives. Review names, numbers, and meaning before using a rewrite.</p><h3>Will it pass an AI detector?</h3><p>Quillkind does not run GPTZero or QuillBot or promise a detector score. Review the accuracy of the final wording yourself.</p><h3>Where is my writing?</h3><p>Drafts are processed on this device. Paragraph and Deep rewrite download model files. If your browser has space, it can save these files for later use. Recent drafts are saved in this browser, and you can remove them in History.</p>');
 $('detectors').onclick=()=>{
  infoDialog('Check your rewrite','<p>Copy your rewrite, then paste it into a detector to see its assessment. Each service scores the text independently.</p><div class="detector-links"><a href="https://gptzero.me/" target="_blank" rel="noopener noreferrer">Open GPTZero</a><a href="https://quillbot.com/ai-content-detector" target="_blank" rel="noopener noreferrer">Open QuillBot</a></div><button class="primary" id="copyForDetector">Copy rewrite</button><p id="copiedStatus" role="status"></p>');
  $('copyForDetector').onclick=async()=>{try{await navigator.clipboard.writeText(result.value);$('copiedStatus').textContent='Copied. Open a detector to check this draft.';}catch{modal.close();result.focus();result.select();message('Your rewrite is selected. Use the device copy command.');}};
@@ -74,7 +80,6 @@ function confirmAction(title,desc,label,action){
 }
 for(const button of document.querySelectorAll('[data-sample]'))button.onclick=()=>{
  const s=samples[button.dataset.sample];const use=()=>{
-   if(button.dataset.sample==='academic')engine.value='quick';
    setTone(s.tone);setSource(s.text);source.focus();
  };
  if(source.value.trim()&&source.value!==s.text)confirmAction('Use this sample?','This will replace the draft in the editor.','Use sample',use);else use();
@@ -140,27 +145,40 @@ async function perform(){
  if(wordCount(input)>2000){message('Shorten the draft to 2,000 words or fewer.',true);source.focus();return;}
  const mode=engine.value,task={controller:new AbortController()};job=task;lock(true);message();
  try{
-   const output=mode==='deep'?await deepRewrite(input,tone,task.controller.signal):editDraft(input,tone);
+   const details=mode==='paragraph'
+     ?await rewriteParagraphs(input,tone,task.controller.signal,(t,draft)=>{if(job===task)progress(t,draft);},generate)
+     :null;
+   const output=details?details.output:mode==='deep'?await deepRewrite(input,tone,task.controller.signal):editDraft(input,tone);
    if(job!==task)return;
-   showResult(output,mode==='deep'?'Deep rewrite':'Quick rewrite');
-   if(output===input)message(mode==='quick'?'Quick rewrite found no matching edits. Choose Deep rewrite to rephrase whole sentences.':'The draft is unchanged. Short headings, citations and quoted passages are kept as written.');
+   showResult(output,modes[mode]);
+   if(details && !details.total)message('No editable prose found. Headings, links, citations, code and quoted passages stay as written.');
+   else if(details && details.partial)message('Partial rewrite. Some wording was kept or lightly edited after two attempts. Review the result before copying.');
+   else if(details && details.changed<details.total)message('Rewrote '+details.changed+' of '+details.total+' passages. Kept the original where a check failed. '+details.notes.join(' '));
+   else if(details)message('Paragraph rewrite ready. Check the details before copying. Run it again to try another version.');
+   else if(output===input)message(mode==='quick'?'Quick rewrite found no matching edits. Choose Paragraph rewrite to rephrase your draft.':'The draft is unchanged. Short headings, citations and quoted passages are kept as written.');
    else if(mode==='deep'&&output===alternateText)message('The model offered no better match. Showing the quick edit. Review the wording before copying.');
    else message((mode==='deep'?'Deep rewrite':'Quick rewrite')+' ready. Review the meaning before copying.');
-   recordSuccess(input,output,mode);
+   if(output!==input)recordSuccess(input,output,mode);
+   else activeId=null;
  }catch{
    if(job===task){
      const edited=editDraft(input,tone);
      showResult(edited,'Quick rewrite');
-     message('Deep rewrite could not load. '+(edited===input?'Quick rewrite found no changes.':'Showing a quick edit instead.')+' Check your connection and try again.',true);
+     message(modes[mode]+' could not run on this device. '+(edited===input?'Quick rewrite found no changes.':'Showing a quick edit instead.')+' Check your connection and try again.',true);
      if(edited!==input)recordSuccess(input,edited,'quick');
    }
  }finally{if(job===task){job=null;lock(false);}}
 }
-let deepAccepted=false;
+const acceptedModes=new Set();
 function start(){
  if(job){cancel();return;}
- if(engine.value==='deep'&&!deepAccepted&&source.value.trim()&&wordCount(source.value)<=2000&&passages(source.value).some(part=>part.source)){
-   confirmAction('Use deep rewrite?','Deep rewrite works on your device. The first run may download several hundred megabytes. For an instant edit, choose Quick rewrite.','Start deep rewrite',()=>{deepAccepted=true;perform();});
+ const mode=engine.value;
+ if(mode!=='quick'&&!acceptedModes.has(mode)&&source.value.trim()&&wordCount(source.value)<=2000&&passages(source.value).some(part=>part.source)){
+   const paragraph=mode==='paragraph';
+   const description=paragraph
+     ?'Quillkind rewrites whole passages on this device. The model takes about 731 MB to download and can take a few minutes to run. Use Wi-Fi. If your browser can’t save the model, it may download again. Your text stays in this browser.'
+     :'Deep rewrite rephrases individual sentences on this device. The first run may download several hundred megabytes.';
+   confirmAction('Use '+modes[mode].toLowerCase()+'?',description,'Start '+modes[mode].toLowerCase(),()=>{acceptedModes.add(mode);perform();});
    const light=document.createElement('button');
    light.className='smallbtn';light.textContent='Use quick rewrite';
    light.onclick=()=>{modal.close();engine.value='quick';perform();};
@@ -171,7 +189,7 @@ function start(){
 }
 run.onclick=start;
 source.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();start();}});
-engine.onchange=()=>{invalidate();if(engine.value==='deep')message('Deep rewrite rephrases whole sentences using an on-device model.');};
+engine.onchange=()=>{invalidate();if(engine.value==='paragraph')message('Paragraph rewrite edits whole passages together. The first download is about 731 MB.');if(engine.value==='deep')message('Deep rewrite rephrases whole sentences using an on-device model.');};
 function renderHistory(){
  const list=$('historyList');list.replaceChildren();
  if(!entries.length){
@@ -180,8 +198,8 @@ function renderHistory(){
  for(const entry of entries){
    const row=document.createElement('article');row.className='record';const open=document.createElement('button');open.className='record-open';
    const title=document.createElement('strong'),meta=document.createElement('small');title.textContent=entry.source;
-   meta.textContent=entry.tone+' · '+wordCount(entry.source)+' words · '+new Date(entry.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-   open.append(title,meta);open.onclick=()=>{if(job)cancel();setSource(entry.source);setTone(entry.tone);engine.value=entry.mode==='deep'?'deep':'quick';showResult(entry.result,entry.mode==='deep'?'Deep rewrite':'Quick rewrite');activeId=entry.id;location.hash='studio';};
+   meta.textContent=entry.tone+' · '+(modes[entry.mode]||modes.quick)+' · '+wordCount(entry.source)+' words · '+new Date(entry.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+   open.append(title,meta);open.onclick=()=>{if(job)cancel();setSource(entry.source);setTone(entry.tone);engine.value=Object.hasOwn(modes,entry.mode)?entry.mode:'quick';showResult(entry.result,modes[engine.value]);activeId=entry.id;location.hash='studio';};
    const remove=document.createElement('button');remove.className='iconbtn';remove.setAttribute('aria-label','Delete this rewrite');remove.innerHTML='<i data-icon="trash"></i>';
    remove.onclick=()=>confirmAction('Delete this rewrite?','This draft will be removed from your history on this device.','Delete rewrite',()=>{entries=entries.filter(e=>e.id!==entry.id);save();if(activeId===entry.id)activeId=null;renderHistory();});
    row.append(open,remove);populateIcons(row);list.append(row);

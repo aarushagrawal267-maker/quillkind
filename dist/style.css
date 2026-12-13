@@ -22,3 +22,22 @@ dialog{border:1px solid var(--line);border-radius:16px;padding:24px;width:min(92
 @media(max-width:620px){.actionbar:has(#alternate:not([hidden])){flex-wrap:wrap}.actionbar:has(#alternate:not([hidden])) .runGroup{width:100%;justify-content:space-between}.runGroup .primary{white-space:nowrap}.runGroup{gap:5px}}
 @media(max-width:360px){.actionbar{flex-wrap:wrap}.runGroup{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.loading-ring{animation:none}}
+
+.actionbar{flex-wrap:wrap}
+#progressText{max-width:34ch;line-height:1.5;font-variant-numeric:tabular-nums}
+@media(max-width:430px){
+ .actionbar{gap:6px;padding:10px 12px}
+ .engine-wrap{gap:3px}
+ .engine-wrap select{font-size:.81rem;padding-right:16px}
+ .runGroup .primary{font-size:.85rem;padding:12px}
+}
+@media(max-width:380px){
+ .engine-wrap .engine-icon{display:none}
+ .actionbar .runGroup{width:100%;justify-content:space-between}
+ .actionbar #run{flex:1;justify-content:center}
+}
+
+#busy:has(#draftPreview:not([hidden])){align-items:flex-start;gap:6px;padding:8px 0;justify-content:flex-start}
+#busy:has(#draftPreview:not([hidden])) .loading-ring{display:none}
+#busy:has(#draftPreview:not([hidden])) #progressText{max-width:100%;font-size:.8rem;font-weight:600}
+#draftPreview{white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;flex:1;min-height:0;line-height:1.5;color:#554d63;text-align:left;width:100%;font-size:.95rem}
