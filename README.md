@@ -48,6 +48,6 @@ The suite covers passage boundaries, preserved text, factual checks, retry behav
 
 ## Hosting
 
-Serve `dist` as the root of an HTTPS origin. The app uses root-relative paths. A host that serves the site under a path prefix needs corresponding path adjustments. Configure access controls at the host if the deployment should remain private.
+Serve `dist` from any HTTPS origin or path prefix; the app uses relative paths. `.github/workflows/pages.yml` deploys `dist` to GitHub Pages on every push to `main` once Pages is set to deploy from GitHub Actions. Configure access controls at the host if the deployment should remain private.
 
 This repository starts with the three original Site commits through V3 (`a665096`). Pushing commits to GitHub does not automatically update the original ChatGPT Site. Deployments and Site access remain separate.

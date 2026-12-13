@@ -101,7 +101,7 @@ function cancel(){
 }
 function downloadRewrite(input,selected,signal){
  return new Promise((resolve,reject)=>{
-   worker??=new Worker('/deep-worker.mjs',{type:'module'});
+   worker??=new Worker(new URL('./deep-worker.mjs', import.meta.url),{type:'module'});
    let timer;const stop=()=>{worker?.terminate();worker=null;finish(reject,new Error('Model unavailable'));};
    const finish=(callback,value)=>{clearTimeout(timer);signal.removeEventListener('abort',stop);if(worker){worker.onmessage=null;worker.onerror=null;}callback(value);};
    const resetTimer=()=>{clearTimeout(timer);timer=setTimeout(stop,180000);};
